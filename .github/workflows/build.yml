@@ -42,7 +42,14 @@ jobs:
           (cd out && zip -qr TingReader.ipa Payload && rm -rf Payload)
           ls -la out
 
+      - name: Publish ipa now
+        run: |
+          gh release delete latest -y --cleanup-tag 2>/dev/null || true
+          gh release create latest out/TingReader.ipa --title "最新版 $(date -u +%m-%d\ %H:%M)" \
+            --notes "下载 TingReader.ipa，用爱思助手签名后安装。截图稍后补上。" --prerelease
+
       - name: Build for simulator
+        if: ${{ !contains(github.event.head_commit.message, '[noshot]') }}
         run: |
           xcodebuild -project TingReader.xcodeproj -scheme TingReader -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath buildsim \
@@ -50,6 +57,7 @@ jobs:
             || { grep -E "error:" logs/sim.log | sort -u | head -80; exit 1; }
 
       - name: Screenshots
+        if: ${{ !contains(github.event.head_commit.message, '[noshot]') }}
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
@@ -72,14 +80,14 @@ jobs:
           xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "TingReader"' --style compact > logs/sim-runtime.log 2>/dev/null || true
           ls shots
 
-      - name: Publish release
+      - name: Upload screenshots and logs
         if: always()
         run: |
-          gh release delete latest -y --cleanup-tag 2>/dev/null || true
-          FILES=""
-          [ -f out/TingReader.ipa ] && FILES="$FILES out/TingReader.ipa"
-          for f in shots/*.png; do [ -f "$f" ] && FILES="$FILES $f"; done
           (cd logs && tar czf ../out/logs.tgz . 2>/dev/null) || true
-          [ -f out/logs.tgz ] && FILES="$FILES out/logs.tgz"
-          gh release create latest $FILES --title "最新版 $(date -u +%m-%d\ %H:%M)" \
-            --notes "下载 TingReader.ipa，用爱思助手签名后安装。构建：${{ job.status }}" --prerelease
+          FILES=""
+          for f in shots/*.png out/logs.tgz; do [ -f "$f" ] && FILES="$FILES $f"; done
+          if gh release view latest >/dev/null 2>&1; then
+            [ -n "$FILES" ] && gh release upload latest $FILES --clobber
+          else
+            gh release create latest $FILES --title "编译失败 $(date -u +%m-%d\ %H:%M)" --notes "看 logs.tgz" --prerelease
+          fi
