@@ -190,9 +190,12 @@ final class PageView: UIView {
             guard sr.length > 0 else { return }
             let hg = lm.glyphRange(forCharacterRange: sr, actualCharacterRange: nil)
             color.setFill()
+            let lineH = layout.style.fontSize * 1.42
             lm.enumerateEnclosingRects(forGlyphRange: hg, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: c) { r, _ in
-                let rr = r.offsetBy(dx: self.textOrigin.x, dy: self.textOrigin.y).insetBy(dx: -2, dy: 1)
-                UIBezierPath(roundedRect: rr, cornerRadius: 4).fill()
+                var rr = r.offsetBy(dx: self.textOrigin.x, dy: self.textOrigin.y)
+                rr.size.height = min(rr.height, lineH)
+                rr = rr.insetBy(dx: -3, dy: -2)
+                UIBezierPath(roundedRect: rr, cornerRadius: 5).fill()
             }
         }
         fill(highlight, theme.highlight)

@@ -239,17 +239,18 @@ struct SettingsPanel: View {
                 stepButton("textformat.size.larger") { settings.fontSize = min(34, settings.fontSize + 1) }
             }
             row("颜色") {
-                ForEach(0..<Theme.all.count, id: \.self) { i in
-                    let t = Theme.all[i]
-                    Circle().fill(Color(uiColor: t.bg))
-                        .overlay(Circle().stroke(settings.themeIndex == i ? Color(uiColor: t.accent) : Color.gray.opacity(0.35),
-                                                 lineWidth: settings.themeIndex == i ? 2.5 : 1))
-                        .frame(width: 34, height: 34)
-                        .onTapGesture {
-                            settings.themeIndex = i
-                            if !t.dark { settings.lastDayTheme = i }
-                        }
-                    if i < Theme.all.count - 1 { Spacer(minLength: 4) }
+                HStack(spacing: 9) {
+                    ForEach(0..<Theme.all.count, id: \.self) { i in
+                        let t = Theme.all[i]
+                        Circle().fill(Color(uiColor: t.bg))
+                            .overlay(Circle().stroke(settings.themeIndex == i ? Color(uiColor: t.accent) : Color.gray.opacity(0.35),
+                                                     lineWidth: settings.themeIndex == i ? 2.5 : 1))
+                            .frame(width: 32, height: 32)
+                            .onTapGesture {
+                                settings.themeIndex = i
+                                if !t.dark { settings.lastDayTheme = i }
+                            }
+                    }
                 }
             }
             row("行距") {
@@ -283,7 +284,7 @@ struct SettingsPanel: View {
     private func stepButton(_ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 16))
-                .frame(width: 64, height: 34)
+                .frame(width: 58, height: 34)
                 .background(Capsule().fill(fg.opacity(0.08)))
         }
     }

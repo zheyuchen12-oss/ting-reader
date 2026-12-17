@@ -9,7 +9,7 @@ struct Theme {
     let sub: UIColor
     let dark: Bool
 
-    var highlight: UIColor { dark ? UIColor(red: 0.55, green: 0.30, blue: 0.16, alpha: 0.55) : UIColor(red: 0.95, green: 0.62, blue: 0.30, alpha: 0.30) }
+    var highlight: UIColor { dark ? UIColor(red: 0.55, green: 0.30, blue: 0.16, alpha: 0.40) : UIColor(red: 0.95, green: 0.62, blue: 0.30, alpha: 0.30) }
     var flash: UIColor { dark ? UIColor(red: 0.75, green: 0.62, blue: 0.20, alpha: 0.55) : UIColor(red: 1.0, green: 0.85, blue: 0.25, alpha: 0.55) }
     var panel: UIColor { dark ? UIColor(white: 0.13, alpha: 1) : bg.blend(with: .black, 0.04) }
     var accent: UIColor { UIColor(red: 0.85, green: 0.52, blue: 0.16, alpha: 1) }
