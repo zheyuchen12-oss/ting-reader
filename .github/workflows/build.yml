@@ -1,0 +1,85 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen >/dev/null
+          xcodebuild -version
+          mkdir -p out shots logs
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build for iPhone (unsigned)
+        run: |
+          xcodebuild -project TingReader.xcodeproj -scheme TingReader -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > logs/device.log 2>&1 \
+            || { grep -E "error:" logs/device.log | sort -u | head -80; tail -40 logs/device.log; exit 1; }
+          grep -E "warning:" logs/device.log | grep -v "^ld:" | sort -u | head -40 || true
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/TingReader.app out/Payload/
+          (cd out && zip -qr TingReader.ipa Payload && rm -rf Payload)
+          ls -la out
+
+      - name: Build for simulator
+        run: |
+          xcodebuild -project TingReader.xcodeproj -scheme TingReader -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath buildsim \
+            CODE_SIGNING_ALLOWED=NO build > logs/sim.log 2>&1 \
+            || { grep -E "error:" logs/sim.log | sort -u | head -80; exit 1; }
+
+      - name: Screenshots
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          pick=[x for x in c if 'Pro Max' in x['name']] or [x for x in c if 'Pro' in x['name']] or c
+          print(pick[-1]['udid'])")
+          echo "simulator $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryLevel 87 || true
+          APP=$(ls -d buildsim/Build/Products/Debug-iphonesimulator/TingReader.app)
+          xcrun simctl install "$UDID" "$APP"
+          for s in shelf reader menu settings toc search listen listenmenu player speed longpress; do
+            xcrun simctl terminate "$UDID" com.zheyu.tingreader 2>/dev/null || true
+            xcrun simctl launch "$UDID" com.zheyu.tingreader -demo -shot $s >/dev/null
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$s.png" >/dev/null 2>&1 || true
+          done
+          xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "TingReader"' --style compact > logs/sim-runtime.log 2>/dev/null || true
+          ls shots
+
+      - name: Publish release
+        if: always()
+        run: |
+          gh release delete latest -y --cleanup-tag 2>/dev/null || true
+          FILES=""
+          [ -f out/TingReader.ipa ] && FILES="$FILES out/TingReader.ipa"
+          for f in shots/*.png; do [ -f "$f" ] && FILES="$FILES $f"; done
+          (cd logs && tar czf ../out/logs.tgz . 2>/dev/null) || true
+          [ -f out/logs.tgz ] && FILES="$FILES out/logs.tgz"
+          gh release create latest $FILES --title "最新版 $(date -u +%m-%d\ %H:%M)" \
+            --notes "下载 TingReader.ipa，用爱思助手签名后安装。构建：${{ job.status }}" --prerelease
