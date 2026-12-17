@@ -64,8 +64,8 @@ jobs:
           APP=$(ls -d buildsim/Build/Products/Debug-iphonesimulator/TingReader.app)
           xcrun simctl install "$UDID" "$APP"
           for s in shelf reader menu settings toc search listen listenmenu player speed longpress; do
-            xcrun simctl terminate "$UDID" com.zheyu.tingreader 2>/dev/null || true
-            xcrun simctl launch "$UDID" com.zheyu.tingreader -demo -shot $s >/dev/null
+            xcrun simctl terminate "$UDID" TJHZ.TOP 2>/dev/null || true
+            xcrun simctl launch "$UDID" TJHZ.TOP -demo -shot $s >/dev/null
             sleep 6
             xcrun simctl io "$UDID" screenshot "shots/$s.png" >/dev/null 2>&1 || true
           done
