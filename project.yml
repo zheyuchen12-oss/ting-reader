@@ -13,7 +13,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: 听书
+        CFBundleDisplayName: 阅
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
