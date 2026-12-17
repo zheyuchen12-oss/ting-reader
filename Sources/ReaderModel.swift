@@ -37,6 +37,10 @@ final class ReaderModel: ObservableObject, PagerDataSource {
         let pos = library.position(book)
         chapter = min(max(pos?.chapter ?? 0, 0), max(book.chapters.count - 1, 0))
         pendingOffset = pos?.offset ?? 0
+        if audio.book?.id == book.id, audio.active, let seg = audio.currentSeg {
+            chapter = audio.chapter
+            pendingOffset = seg.start
+        }
         UIDevice.current.isBatteryMonitoringEnabled = true
 
         settings.$styleVersion.dropFirst().debounce(for: .milliseconds(150), scheduler: RunLoop.main)
@@ -47,6 +51,8 @@ final class ReaderModel: ObservableObject, PagerDataSource {
             .sink { [weak self] _ in self?.audioMoved() }.store(in: &bag)
         audio.$chapter.receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.audioMoved() }.store(in: &bag)
+        audio.$time.receive(on: RunLoop.main)
+            .sink { [weak self] t in self?.checkSpill(t) }.store(in: &bag)
         Timer.publish(every: 30, on: .main, in: .common).autoconnect()
             .sink { [weak self] _ in self?.pager?.current?.setNeedsDisplay() }.store(in: &bag)
     }
@@ -262,6 +268,8 @@ final class ReaderModel: ObservableObject, PagerDataSource {
         // 一句话跨页时，念到下一页的部分再翻
         let target = PageRef(chapter: audio.chapter, page: l.pageIndex(forBodyOffset: seg.start))
         if target == cur { return }
+        if cur.chapter == target.chapter, cur.page == target.page + 1,
+           l.pageIndex(forBodyOffset: max(seg.end - 1, seg.start)) == cur.page { return }
         if let nx = neighbor(of: cur, dir: 1), nx == target, audio.isPlaying {
             pager.turn(dir: 1, byUser: false)
         } else {
@@ -270,6 +278,19 @@ final class ReaderModel: ObservableObject, PagerDataSource {
             pager.show(target)
         }
         if let v = pager.current { v.highlight = highlightRange(for: target.chapter) }
+    }
+
+    /// 当前这句跨到下一页时，按时间估算念到下一页的位置就翻页
+    private func checkSpill(_ t: Double) {
+        guard isListeningHere, following, audio.isPlaying, let seg = audio.currentSeg,
+              let pager = pager, let cur = pager.currentRef, cur.chapter == audio.chapter,
+              let l = layouts[cur.chapter] else { return }
+        let pageEnd = NSMaxRange(l.pages[cur.page]) - l.prefix
+        guard seg.start < pageEnd, seg.end > pageEnd, seg.end > seg.start else { return }
+        let frac = Double(pageEnd - seg.start) / Double(seg.end - seg.start)
+        if t >= seg.t0 + (seg.t1 - seg.t0) * frac, let nx = neighbor(of: cur, dir: 1), nx.chapter == cur.chapter {
+            pager.turn(dir: 1, byUser: false)
+        }
     }
 
     func backToReading() {
